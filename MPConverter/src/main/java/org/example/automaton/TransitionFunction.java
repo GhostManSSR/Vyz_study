@@ -4,16 +4,10 @@ import org.example.exception.ConversionException;
 
 public class TransitionFunction {
 
-    private static int priority(char operator) {
-
-        return switch (operator) {
-            case '+', '-' -> 1;
-            case '*', '/' -> 2;
-            default -> -1;
-        };
-    }
-
-    public boolean isOperator(char symbol) {
+    /*
+     * Проверка бинарного оператора.
+     */
+    public boolean isBinaryOperator(char symbol) {
 
         return symbol == '+'
                 || symbol == '-'
@@ -21,6 +15,32 @@ public class TransitionFunction {
                 || symbol == '/';
     }
 
+    /*
+     * Проверка оператора, который может находиться в магазине.
+     */
+    public boolean isStackOperator(char symbol) {
+
+        return isBinaryOperator(symbol)
+                || symbol == '~';
+    }
+
+    /*
+     * Приоритет операторов.
+     */
+    private int priority(char operator) {
+
+        return switch (operator) {
+            case '+', '-' -> 1;
+            case '*', '/' -> 2;
+            case '~' -> 3;
+
+            default -> -1;
+        };
+    }
+
+    /*
+     * Получение состояния для поступившего оператора.
+     */
     public State getOperatorState(char operator) {
 
         return switch (operator) {
@@ -28,6 +48,7 @@ public class TransitionFunction {
             case '-' -> State.Q_MINUS;
             case '*' -> State.Q_MULT;
             case '/' -> State.Q_DIV;
+            case '~' -> State.Q_NEG;
 
             default -> throw new ConversionException(
                     "Неизвестный оператор: " + operator
@@ -36,40 +57,76 @@ public class TransitionFunction {
     }
 
     /*
-     * Извлечение операторов при поступлении нового оператора.
-     *
-     * Оператор извлекается, если его приоритет
-     * больше или равен приоритету поступившего оператора.
-     *
-     * Вершина магазина заменяется на пустую строку.
+     * Определение поступившего оператора по состоянию.
      */
+    private char getIncomingOperator(State state) {
 
-    public Transition lambdaOperator(
-            State state,
-            char stackTop
-    ) {
-
-        if (!isOperator(stackTop)) {
-            return null;
-        }
-
-        char incomingOperator = switch (state) {
+        return switch (state) {
             case Q_PLUS -> '+';
             case Q_MINUS -> '-';
             case Q_MULT -> '*';
             case Q_DIV -> '/';
+            case Q_NEG -> '~';
 
             default -> throw new ConversionException(
                     "Некорректное состояние оператора"
             );
         };
+    }
 
-        if (priority(stackTop) >= priority(incomingOperator)) {
+    /*
+     * Представление оператора на выходной ленте.
+     */
+    private String getOutputOperator(char operator) {
+
+        if (operator == '~') {
+            return "neg ";
+        }
+
+        return operator + " ";
+    }
+
+    /*
+     * Извлечение операторов из магазина.
+     *
+     * Для бинарных операторов:
+     * извлекаются операторы с большим или равным приоритетом.
+     *
+     * Для унарного минуса:
+     * извлекаются только операторы с большим приоритетом.
+     * Одинаковые унарные операторы сохраняются в магазине,
+     * поскольку унарный минус правоассоциативен.
+     */
+    public Transition lambdaOperator(
+            State state,
+            char stackTop
+    ) {
+
+        if (!isStackOperator(stackTop)) {
+            return null;
+        }
+
+        char incomingOperator = getIncomingOperator(state);
+
+        boolean shouldPop;
+
+        if (incomingOperator == '~') {
+
+            shouldPop =
+                    priority(stackTop) > priority(incomingOperator);
+
+        } else {
+
+            shouldPop =
+                    priority(stackTop) >= priority(incomingOperator);
+        }
+
+        if (shouldPop) {
 
             return new Transition(
                     state,
                     "",
-                    stackTop + " "
+                    getOutputOperator(stackTop)
             );
         }
 
@@ -79,31 +136,29 @@ public class TransitionFunction {
     /*
      * Помещение поступившего оператора в магазин.
      */
-
     public Transition pushOperator(
             State state,
             char stackTop
     ) {
 
-        char incomingOperator = switch (state) {
-            case Q_PLUS -> '+';
-            case Q_MINUS -> '-';
-            case Q_MULT -> '*';
-            case Q_DIV -> '/';
+        char incomingOperator = getIncomingOperator(state);
 
-            default -> throw new ConversionException(
-                    "Невозможно определить поступивший оператор"
-            );
-        };
+        boolean canPush;
 
-        boolean canPush =
-                stackTop == 'E'
-                        || stackTop == '('
-                        || (
-                        isOperator(stackTop)
-                                && priority(stackTop)
-                                < priority(incomingOperator)
-                );
+        if (!isStackOperator(stackTop)) {
+
+            canPush = stackTop == 'E' || stackTop == '(';
+
+        } else if (incomingOperator == '~') {
+
+            canPush =
+                    priority(stackTop) <= priority(incomingOperator);
+
+        } else {
+
+            canPush =
+                    priority(stackTop) < priority(incomingOperator);
+        }
 
         if (!canPush) {
             return null;
@@ -117,24 +172,26 @@ public class TransitionFunction {
     }
 
     /*
-     * Извлечение операторов при закрывающей скобке.
+     * Извлечение операторов при обработке закрывающей скобки.
      */
+    public Transition lambdaClose(
+            State currentState,
+            char stackTop
+    ) {
 
-    public Transition lambdaClose(char stackTop) {
-
-        if (isOperator(stackTop)) {
+        if (isStackOperator(stackTop)) {
 
             return new Transition(
-                    State.Q_CLOSE,
+                    currentState,
                     "",
-                    stackTop + " "
+                    getOutputOperator(stackTop)
             );
         }
 
         if (stackTop == '(') {
 
             return new Transition(
-                    State.Q0,
+                    State.Q_AFTER_OPERAND,
                     "",
                     ""
             );
@@ -144,17 +201,16 @@ public class TransitionFunction {
     }
 
     /*
-     * Извлечение операторов при завершении выражения.
+     * Извлечение оставшихся операторов при завершении выражения.
      */
-
     public Transition lambdaEnd(char stackTop) {
 
-        if (isOperator(stackTop)) {
+        if (isStackOperator(stackTop)) {
 
             return new Transition(
                     State.Q_END,
                     "",
-                    stackTop + " "
+                    getOutputOperator(stackTop)
             );
         }
 

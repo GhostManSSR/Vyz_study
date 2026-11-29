@@ -6,7 +6,8 @@ public class ExpressionValidator {
 
     public void validate(String expression) {
 
-        if (expression == null || expression.trim().isEmpty()) {
+        if (expression == null || expression.isBlank()) {
+
             throw new ConversionException(
                     "Выражение не может быть пустым"
             );
@@ -22,6 +23,7 @@ public class ExpressionValidator {
             char current = expression.charAt(position);
 
             if (Character.isWhitespace(current)) {
+
                 position++;
                 continue;
             }
@@ -29,23 +31,8 @@ public class ExpressionValidator {
             // Унарный минус
             if (current == '-' && expectingOperand) {
 
-                int next = position + 1;
-
-                while (next < expression.length()
-                        && Character.isWhitespace(expression.charAt(next))) {
-                    next++;
-                }
-
-                if (next >= expression.length()
-                        || (!Character.isDigit(expression.charAt(next))
-                        && expression.charAt(next) != '.')) {
-
-                    throw new ConversionException(
-                            "Унарный минус должен находиться перед числом"
-                    );
-                }
-
                 position++;
+
                 continue;
             }
 
@@ -53,6 +40,7 @@ public class ExpressionValidator {
             if (Character.isDigit(current) || current == '.') {
 
                 if (!expectingOperand) {
+
                     throw new ConversionException(
                             "Отсутствует оператор перед числом"
                     );
@@ -75,6 +63,7 @@ public class ExpressionValidator {
                         dotCount++;
 
                         if (dotCount > 1) {
+
                             throw new ConversionException(
                                     "Некорректное число: несколько десятичных точек"
                             );
@@ -83,11 +72,13 @@ public class ExpressionValidator {
                         position++;
 
                     } else {
+
                         break;
                     }
                 }
 
                 if (digitCount == 0) {
+
                     throw new ConversionException(
                             "Некорректная числовая лексема"
                     );
@@ -102,15 +93,17 @@ public class ExpressionValidator {
             if (current == '(') {
 
                 if (!expectingOperand) {
+
                     throw new ConversionException(
                             "Отсутствует оператор перед открывающей скобкой"
                     );
                 }
 
                 bracketBalance++;
-                position++;
 
                 expectingOperand = true;
+
+                position++;
 
                 continue;
             }
@@ -119,21 +112,24 @@ public class ExpressionValidator {
             if (current == ')') {
 
                 if (bracketBalance <= 0) {
+
                     throw new ConversionException(
                             "Лишняя закрывающая скобка"
                     );
                 }
 
                 if (expectingOperand) {
+
                     throw new ConversionException(
-                            "Перед закрывающей скобкой отсутствует число"
+                            "Перед закрывающей скобкой отсутствует операнд"
                     );
                 }
 
                 bracketBalance--;
-                position++;
 
                 expectingOperand = false;
+
+                position++;
 
                 continue;
             }
@@ -145,14 +141,15 @@ public class ExpressionValidator {
                     || current == '/') {
 
                 if (expectingOperand) {
+
                     throw new ConversionException(
                             "Некорректное расположение оператора: " + current
                     );
                 }
 
-                position++;
-
                 expectingOperand = true;
+
+                position++;
 
                 continue;
             }
@@ -163,12 +160,14 @@ public class ExpressionValidator {
         }
 
         if (bracketBalance != 0) {
+
             throw new ConversionException(
                     "Не все открывающие скобки закрыты"
             );
         }
 
         if (expectingOperand) {
+
             throw new ConversionException(
                     "Выражение не может заканчиваться оператором"
             );

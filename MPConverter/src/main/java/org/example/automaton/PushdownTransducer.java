@@ -39,16 +39,15 @@ public class PushdownTransducer {
     /*
      * Основной метод преобразования выражения в ОПЗ.
      */
-
     public String convert(String expression) {
 
         if (expression == null || expression.isBlank()) {
+
             throw new ConversionException(
                     "Выражение не может быть пустым"
             );
         }
 
-        // Подготовка автомата к преобразованию
         state = State.Q0;
 
         stack.clear();
@@ -59,11 +58,11 @@ public class PushdownTransducer {
 
         remainingInput = expression;
 
-        addConfiguration(true);
-
         int position = 0;
 
         boolean expectingOperand = true;
+
+        addConfiguration(true);
 
         while (position < expression.length()) {
 
@@ -80,70 +79,39 @@ public class PushdownTransducer {
             }
 
             /*
-             * Определение унарного минуса.
+             * Унарный минус.
              *
-             * Унарный минус распознаётся, если:
-             * 1. Ожидается операнд.
-             * 2. Следующий непробельный символ — цифра или точка.
+             * Если ожидается операнд, символ '-' является
+             * унарной операцией и помещается в магазин как '~'.
              */
-
-            boolean unaryMinus = false;
-
             if (current == '-' && expectingOperand) {
 
-                int next = position + 1;
+                position++;
 
-                while (next < expression.length()
-                        && Character.isWhitespace(expression.charAt(next))) {
+                remainingInput = expression.substring(position);
 
-                    next++;
-                }
+                processOperator('~');
 
-                unaryMinus = next < expression.length()
-                        && (
-                        Character.isDigit(expression.charAt(next))
-                                || expression.charAt(next) == '.'
-                );
+                expectingOperand = true;
+
+                continue;
             }
 
-            // Обработка числовой лексемы
-            if (Character.isDigit(current)
-                    || current == '.'
-                    || unaryMinus) {
+            // Число
+            if (Character.isDigit(current) || current == '.') {
 
                 if (!expectingOperand) {
+
                     throw new ConversionException(
                             "Отсутствует оператор перед числом"
                     );
                 }
 
-                String number;
+                int start = position;
 
-                if (unaryMinus) {
+                position = readNumber(expression, position);
 
-                    position++;
-
-                    // Пропуск пробелов после унарного минуса
-                    while (position < expression.length()
-                            && Character.isWhitespace(expression.charAt(position))) {
-
-                        position++;
-                    }
-
-                    int start = position;
-
-                    position = readNumber(expression, position);
-
-                    number = "-" + expression.substring(start, position);
-
-                } else {
-
-                    int start = position;
-
-                    position = readNumber(expression, position);
-
-                    number = expression.substring(start, position);
-                }
+                String number = expression.substring(start, position);
 
                 remainingInput = expression.substring(position);
 
@@ -154,10 +122,11 @@ public class PushdownTransducer {
                 continue;
             }
 
-            // Обработка бинарного оператора
-            if (transitions.isOperator(current)) {
+            // Бинарный оператор
+            if (transitions.isBinaryOperator(current)) {
 
                 if (expectingOperand) {
+
                     throw new ConversionException(
                             "Некорректное расположение оператора: " + current
                     );
@@ -178,6 +147,7 @@ public class PushdownTransducer {
             if (current == '(') {
 
                 if (!expectingOperand) {
+
                     throw new ConversionException(
                             "Отсутствует оператор перед открывающей скобкой"
                     );
@@ -198,6 +168,7 @@ public class PushdownTransducer {
             if (current == ')') {
 
                 if (expectingOperand) {
+
                     throw new ConversionException(
                             "Перед закрывающей скобкой отсутствует операнд"
                     );
@@ -219,7 +190,6 @@ public class PushdownTransducer {
             );
         }
 
-        // Обработка конца входной последовательности
         remainingInput = "";
 
         processEnd();
@@ -242,8 +212,9 @@ public class PushdownTransducer {
 
     /*
      * Считывание числовой лексемы.
+     *
+     * Знак минуса сюда не входит.
      */
-
     private int readNumber(String expression, int position) {
 
         int dotCount = 0;
@@ -264,6 +235,7 @@ public class PushdownTransducer {
                 dotCount++;
 
                 if (dotCount > 1) {
+
                     throw new ConversionException(
                             "Некорректное число: несколько десятичных точек"
                     );
@@ -272,11 +244,13 @@ public class PushdownTransducer {
                 position++;
 
             } else {
+
                 break;
             }
         }
 
         if (digitCount == 0) {
+
             throw new ConversionException(
                     "Некорректная числовая лексема"
             );
@@ -287,28 +261,36 @@ public class PushdownTransducer {
 
     /*
      * Обработка числовой лексемы.
-     * Магазин не изменяется.
      */
-
     private void processNumber(String number) {
 
         output.write(number + " ");
+
+        state = State.Q_AFTER_OPERAND;
 
         addConfiguration(false);
     }
 
     /*
-     * Обработка входящего бинарного оператора.
+     * Обработка бинарного или унарного оператора.
+     *
+     * Для унарного минуса передаётся символ '~'.
      */
-
     private void processOperator(char operator) {
 
         state = transitions.getOperatorState(operator);
 
         addConfiguration(false);
 
-        // Извлечение операторов с большим или равным приоритетом
+        // Извлечение операторов согласно приоритетам
         while (true) {
+
+            if (stack.isEmpty()) {
+
+                throw new ConversionException(
+                        "Магазинная память неожиданно опустела"
+                );
+            }
 
             char top = stack.peek();
 
@@ -339,8 +321,14 @@ public class PushdownTransducer {
     /*
      * Обработка открывающей скобки.
      */
-
     private void processOpeningBracket() {
+
+        if (stack.isEmpty()) {
+
+            throw new ConversionException(
+                    "Магазинная память неожиданно опустела"
+            );
+        }
 
         char top = stack.peek();
 
@@ -356,16 +344,17 @@ public class PushdownTransducer {
     /*
      * Обработка закрывающей скобки.
      */
-
     private void processClosingBracket() {
 
         state = State.Q_CLOSE;
 
         addConfiguration(false);
 
+        // Извлечение операторов до открывающей скобки
         while (true) {
 
             if (stack.isEmpty()) {
+
                 throw new ConversionException(
                         "Закрывающая скобка без соответствующей открывающей"
                 );
@@ -374,7 +363,7 @@ public class PushdownTransducer {
             char top = stack.peek();
 
             Transition transition =
-                    transitions.lambdaClose(top);
+                    transitions.lambdaClose(state, top);
 
             if (transition == null) {
 
@@ -385,17 +374,35 @@ public class PushdownTransducer {
 
             applyTransition(transition);
 
-            // Открывающая скобка также удалена
             if (top == '(') {
                 break;
             }
+        }
+
+        /*
+         * После закрывающей скобки проверяем наличие унарного минуса,
+         * который был помещён в магазин перед этой скобкой.
+         *
+         * Пример: -(3+4)
+         *
+         * После удаления '(' в магазине останется '~'.
+         */
+        while (!stack.isEmpty() && stack.peek() == '~') {
+
+            Transition transition =
+                    transitions.lambdaClose(state, stack.peek());
+
+            if (transition == null) {
+                break;
+            }
+
+            applyTransition(transition);
         }
     }
 
     /*
      * Обработка конца входной последовательности.
      */
-
     private void processEnd() {
 
         state = State.Q_END;
@@ -405,6 +412,7 @@ public class PushdownTransducer {
         while (true) {
 
             if (stack.isEmpty()) {
+
                 throw new ConversionException(
                         "Магазин опустел до завершения работы"
                 );
@@ -438,14 +446,8 @@ public class PushdownTransducer {
     }
 
     /*
-     * Применение перехода к конфигурации автомата.
-     *
-     * 1. Удаляется вершина магазина.
-     * 2. Записываются символы замены.
-     * 3. Добавляется выходная строка.
-     * 4. Меняется состояние автомата.
+     * Применение перехода.
      */
-
     private void applyTransition(Transition transition) {
 
         stack.pop();
@@ -465,9 +467,8 @@ public class PushdownTransducer {
     }
 
     /*
-     * Добавление текущей конфигурации в цепочку.
+     * Добавление конфигурации автомата.
      */
-
     private void addConfiguration(boolean first) {
 
         if (!showSteps) {
@@ -490,14 +491,15 @@ public class PushdownTransducer {
     }
 
     /*
-     * Преобразование состояния в математическую запись.
+     * Форматирование состояния.
      */
-
     private String formatState(State state) {
 
         return switch (state) {
 
             case Q0 -> "q_0";
+
+            case Q_AFTER_OPERAND -> "q_a";
 
             case Q_PLUS -> "q_+";
 
@@ -506,6 +508,8 @@ public class PushdownTransducer {
             case Q_MULT -> "q_*";
 
             case Q_DIV -> "q_{/}";
+
+            case Q_NEG -> "q_{neg}";
 
             case Q_CLOSE -> "q_c";
 
@@ -516,9 +520,8 @@ public class PushdownTransducer {
     }
 
     /*
-     * Форматирование содержимого магазинной памяти.
+     * Форматирование магазина.
      */
-
     private String formatStack() {
 
         String content = stack.getContent();
@@ -531,9 +534,8 @@ public class PushdownTransducer {
     }
 
     /*
-     * Пустая последовательность отображается символом lambda.
+     * Отображение пустой последовательности.
      */
-
     private String formatEmpty(String value) {
 
         if (value == null || value.isEmpty()) {
