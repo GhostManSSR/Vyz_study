@@ -2,7 +2,6 @@
 
 #include <cstddef>
 
-// Реализация stb находится только в одном .cpp-файле проекта.
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
@@ -17,7 +16,6 @@ bool Image::load(const std::string& filename)
         &width_,
         &height_,
         &sourceChannels,
-        4 // Принудительно загружаем RGBA.
     );
 
     if (loaded == nullptr) {
