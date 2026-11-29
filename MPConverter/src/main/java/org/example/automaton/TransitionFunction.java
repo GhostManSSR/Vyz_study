@@ -20,8 +20,7 @@ public class TransitionFunction {
      */
     public boolean isStackOperator(char symbol) {
 
-        return isBinaryOperator(symbol)
-                || symbol == '~';
+        return isBinaryOperator(symbol);
     }
 
     /*
@@ -32,7 +31,6 @@ public class TransitionFunction {
         return switch (operator) {
             case '+', '-' -> 1;
             case '*', '/' -> 2;
-            case '~' -> 3;
 
             default -> -1;
         };
@@ -48,7 +46,6 @@ public class TransitionFunction {
             case '-' -> State.Q_MINUS;
             case '*' -> State.Q_MULT;
             case '/' -> State.Q_DIV;
-            case '~' -> State.Q_NEG;
 
             default -> throw new ConversionException(
                     "Неизвестный оператор: " + operator
@@ -66,7 +63,6 @@ public class TransitionFunction {
             case Q_MINUS -> '-';
             case Q_MULT -> '*';
             case Q_DIV -> '/';
-            case Q_NEG -> '~';
 
             default -> throw new ConversionException(
                     "Некорректное состояние оператора"
@@ -79,10 +75,6 @@ public class TransitionFunction {
      */
     private String getOutputOperator(char operator) {
 
-        if (operator == '~') {
-            return "neg ";
-        }
-
         return operator + " ";
     }
 
@@ -92,10 +84,6 @@ public class TransitionFunction {
      * Для бинарных операторов:
      * извлекаются операторы с большим или равным приоритетом.
      *
-     * Для унарного минуса:
-     * извлекаются только операторы с большим приоритетом.
-     * Одинаковые унарные операторы сохраняются в магазине,
-     * поскольку унарный минус правоассоциативен.
      */
     public Transition lambdaOperator(
             State state,
@@ -108,18 +96,7 @@ public class TransitionFunction {
 
         char incomingOperator = getIncomingOperator(state);
 
-        boolean shouldPop;
-
-        if (incomingOperator == '~') {
-
-            shouldPop =
-                    priority(stackTop) > priority(incomingOperator);
-
-        } else {
-
-            shouldPop =
-                    priority(stackTop) >= priority(incomingOperator);
-        }
+        boolean shouldPop = priority(stackTop) >= priority(incomingOperator);
 
         if (shouldPop) {
 
@@ -143,22 +120,8 @@ public class TransitionFunction {
 
         char incomingOperator = getIncomingOperator(state);
 
-        boolean canPush;
-
-        if (!isStackOperator(stackTop)) {
-
-            canPush = stackTop == 'E' || stackTop == '(';
-
-        } else if (incomingOperator == '~') {
-
-            canPush =
-                    priority(stackTop) <= priority(incomingOperator);
-
-        } else {
-
-            canPush =
-                    priority(stackTop) < priority(incomingOperator);
-        }
+        boolean canPush = stackTop == 'E' ||
+                (isStackOperator(stackTop) && priority(stackTop) < priority(incomingOperator));
 
         if (!canPush) {
             return null;
@@ -169,35 +132,6 @@ public class TransitionFunction {
                 incomingOperator + String.valueOf(stackTop),
                 ""
         );
-    }
-
-    /*
-     * Извлечение операторов при обработке закрывающей скобки.
-     */
-    public Transition lambdaClose(
-            State currentState,
-            char stackTop
-    ) {
-
-        if (isStackOperator(stackTop)) {
-
-            return new Transition(
-                    currentState,
-                    "",
-                    getOutputOperator(stackTop)
-            );
-        }
-
-        if (stackTop == '(') {
-
-            return new Transition(
-                    State.Q_AFTER_OPERAND,
-                    "",
-                    ""
-            );
-        }
-
-        return null;
     }
 
     /*

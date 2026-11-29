@@ -14,11 +14,6 @@ public enum State {
     Q_MULT,
     Q_DIV,
 
-    // Обработка унарного минуса
-    Q_NEG,
-
-    // Обработка скобок и завершения
-    Q_CLOSE,
     Q_END,
     Q_FINAL
 }

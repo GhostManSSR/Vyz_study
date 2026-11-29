@@ -14,7 +14,6 @@ public class ExpressionValidator {
         }
 
         int position = 0;
-        int bracketBalance = 0;
 
         boolean expectingOperand = true;
 
@@ -25,14 +24,6 @@ public class ExpressionValidator {
             if (Character.isWhitespace(current)) {
 
                 position++;
-                continue;
-            }
-
-            // Унарный минус
-            if (current == '-' && expectingOperand) {
-
-                position++;
-
                 continue;
             }
 
@@ -89,51 +80,6 @@ public class ExpressionValidator {
                 continue;
             }
 
-            // Открывающая скобка
-            if (current == '(') {
-
-                if (!expectingOperand) {
-
-                    throw new ConversionException(
-                            "Отсутствует оператор перед открывающей скобкой"
-                    );
-                }
-
-                bracketBalance++;
-
-                expectingOperand = true;
-
-                position++;
-
-                continue;
-            }
-
-            // Закрывающая скобка
-            if (current == ')') {
-
-                if (bracketBalance <= 0) {
-
-                    throw new ConversionException(
-                            "Лишняя закрывающая скобка"
-                    );
-                }
-
-                if (expectingOperand) {
-
-                    throw new ConversionException(
-                            "Перед закрывающей скобкой отсутствует операнд"
-                    );
-                }
-
-                bracketBalance--;
-
-                expectingOperand = false;
-
-                position++;
-
-                continue;
-            }
-
             // Бинарные операторы
             if (current == '+'
                     || current == '-'
@@ -156,13 +102,6 @@ public class ExpressionValidator {
 
             throw new ConversionException(
                     "Недопустимый символ: " + current
-            );
-        }
-
-        if (bracketBalance != 0) {
-
-            throw new ConversionException(
-                    "Не все открывающие скобки закрыты"
             );
         }
 

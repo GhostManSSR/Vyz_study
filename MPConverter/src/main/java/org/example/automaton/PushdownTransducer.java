@@ -56,7 +56,7 @@ public class PushdownTransducer {
 
         configurationChain.setLength(0);
 
-        remainingInput = expression;
+        remainingInput = expression + "#";
 
         int position = 0;
 
@@ -73,26 +73,7 @@ public class PushdownTransducer {
 
                 position++;
 
-                remainingInput = expression.substring(position);
-
-                continue;
-            }
-
-            /*
-             * Унарный минус.
-             *
-             * Если ожидается операнд, символ '-' является
-             * унарной операцией и помещается в магазин как '~'.
-             */
-            if (current == '-' && expectingOperand) {
-
-                position++;
-
-                remainingInput = expression.substring(position);
-
-                processOperator('~');
-
-                expectingOperand = true;
+                remainingInput = expression.substring(position) + "#";
 
                 continue;
             }
@@ -113,7 +94,7 @@ public class PushdownTransducer {
 
                 String number = expression.substring(start, position);
 
-                remainingInput = expression.substring(position);
+                remainingInput = expression.substring(position) + "#";
 
                 processNumber(number);
 
@@ -134,53 +115,11 @@ public class PushdownTransducer {
 
                 position++;
 
-                remainingInput = expression.substring(position);
+                remainingInput = expression.substring(position) + "#";
 
                 processOperator(current);
 
                 expectingOperand = true;
-
-                continue;
-            }
-
-            // Открывающая скобка
-            if (current == '(') {
-
-                if (!expectingOperand) {
-
-                    throw new ConversionException(
-                            "Отсутствует оператор перед открывающей скобкой"
-                    );
-                }
-
-                position++;
-
-                remainingInput = expression.substring(position);
-
-                processOpeningBracket();
-
-                expectingOperand = true;
-
-                continue;
-            }
-
-            // Закрывающая скобка
-            if (current == ')') {
-
-                if (expectingOperand) {
-
-                    throw new ConversionException(
-                            "Перед закрывающей скобкой отсутствует операнд"
-                    );
-                }
-
-                position++;
-
-                remainingInput = expression.substring(position);
-
-                processClosingBracket();
-
-                expectingOperand = false;
 
                 continue;
             }
@@ -192,6 +131,9 @@ public class PushdownTransducer {
 
         remainingInput = "";
 
+        if (expectingOperand) {
+            throw new ConversionException("Ожидалось число в конце выражения");
+        }
         processEnd();
 
         if (showSteps) {
@@ -272,9 +214,8 @@ public class PushdownTransducer {
     }
 
     /*
-     * Обработка бинарного или унарного оператора.
+     * Обработка бинарного оператора.
      *
-     * Для унарного минуса передаётся символ '~'.
      */
     private void processOperator(char operator) {
 
@@ -319,88 +260,6 @@ public class PushdownTransducer {
     }
 
     /*
-     * Обработка открывающей скобки.
-     */
-    private void processOpeningBracket() {
-
-        if (stack.isEmpty()) {
-
-            throw new ConversionException(
-                    "Магазинная память неожиданно опустела"
-            );
-        }
-
-        char top = stack.peek();
-
-        Transition transition = new Transition(
-                State.Q0,
-                "(" + top,
-                ""
-        );
-
-        applyTransition(transition);
-    }
-
-    /*
-     * Обработка закрывающей скобки.
-     */
-    private void processClosingBracket() {
-
-        state = State.Q_CLOSE;
-
-        addConfiguration(false);
-
-        // Извлечение операторов до открывающей скобки
-        while (true) {
-
-            if (stack.isEmpty()) {
-
-                throw new ConversionException(
-                        "Закрывающая скобка без соответствующей открывающей"
-                );
-            }
-
-            char top = stack.peek();
-
-            Transition transition =
-                    transitions.lambdaClose(state, top);
-
-            if (transition == null) {
-
-                throw new ConversionException(
-                        "Закрывающая скобка без соответствующей открывающей"
-                );
-            }
-
-            applyTransition(transition);
-
-            if (top == '(') {
-                break;
-            }
-        }
-
-        /*
-         * После закрывающей скобки проверяем наличие унарного минуса,
-         * который был помещён в магазин перед этой скобкой.
-         *
-         * Пример: -(3+4)
-         *
-         * После удаления '(' в магазине останется '~'.
-         */
-        while (!stack.isEmpty() && stack.peek() == '~') {
-
-            Transition transition =
-                    transitions.lambdaClose(state, stack.peek());
-
-            if (transition == null) {
-                break;
-            }
-
-            applyTransition(transition);
-        }
-    }
-
-    /*
      * Обработка конца входной последовательности.
      */
     private void processEnd() {
@@ -426,7 +285,7 @@ public class PushdownTransducer {
             if (transition == null) {
 
                 throw new ConversionException(
-                        "Обнаружена незакрытая открывающая скобка"
+                        "Неизвестная вершина магазина"
                 );
             }
 
@@ -508,10 +367,6 @@ public class PushdownTransducer {
             case Q_MULT -> "q_*";
 
             case Q_DIV -> "q_{/}";
-
-            case Q_NEG -> "q_{neg}";
-
-            case Q_CLOSE -> "q_c";
 
             case Q_END -> "q_e";
 
