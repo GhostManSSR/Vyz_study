@@ -56,7 +56,7 @@ public class PushdownTransducer {
 
         configurationChain.setLength(0);
 
-        remainingInput = expression + "#";
+        remainingInput = expression;
 
         int position = 0;
 
@@ -73,13 +73,13 @@ public class PushdownTransducer {
 
                 position++;
 
-                remainingInput = expression.substring(position) + "#";
+                remainingInput = expression.substring(position);
 
                 continue;
             }
 
             // Число
-            if (Character.isDigit(current) || current == '.') {
+            if (Character.isDigit(current)) {
 
                 if (!expectingOperand) {
 
@@ -94,7 +94,7 @@ public class PushdownTransducer {
 
                 String number = expression.substring(start, position);
 
-                remainingInput = expression.substring(position) + "#";
+                remainingInput = expression.substring(position);
 
                 processNumber(number);
 
@@ -115,7 +115,7 @@ public class PushdownTransducer {
 
                 position++;
 
-                remainingInput = expression.substring(position) + "#";
+                remainingInput = expression.substring(position);
 
                 processOperator(current);
 
@@ -159,43 +159,9 @@ public class PushdownTransducer {
      */
     private int readNumber(String expression, int position) {
 
-        int dotCount = 0;
-        int digitCount = 0;
-
-        while (position < expression.length()) {
-
-            char current = expression.charAt(position);
-
-            if (Character.isDigit(current)) {
-
-                digitCount++;
-
-                position++;
-
-            } else if (current == '.') {
-
-                dotCount++;
-
-                if (dotCount > 1) {
-
-                    throw new ConversionException(
-                            "Некорректное число: несколько десятичных точек"
-                    );
-                }
-
-                position++;
-
-            } else {
-
-                break;
-            }
-        }
-
-        if (digitCount == 0) {
-
-            throw new ConversionException(
-                    "Некорректная числовая лексема"
-            );
+        while (position < expression.length()
+                && Character.isDigit(expression.charAt(position))) {
+            position++;
         }
 
         return position;

@@ -28,7 +28,7 @@ public class ExpressionValidator {
             }
 
             // Число
-            if (Character.isDigit(current) || current == '.') {
+            if (Character.isDigit(current)) {
 
                 if (!expectingOperand) {
 
@@ -37,43 +37,10 @@ public class ExpressionValidator {
                     );
                 }
 
-                int dotCount = 0;
-                int digitCount = 0;
-
-                while (position < expression.length()) {
-
-                    char c = expression.charAt(position);
-
-                    if (Character.isDigit(c)) {
-
-                        digitCount++;
-                        position++;
-
-                    } else if (c == '.') {
-
-                        dotCount++;
-
-                        if (dotCount > 1) {
-
-                            throw new ConversionException(
-                                    "Некорректное число: несколько десятичных точек"
-                            );
-                        }
-
-                        position++;
-
-                    } else {
-
-                        break;
-                    }
-                }
-
-                if (digitCount == 0) {
-
-                    throw new ConversionException(
-                            "Некорректная числовая лексема"
-                    );
-                }
+                do {
+                    position++;
+                } while (position < expression.length()
+                        && Character.isDigit(expression.charAt(position)));
 
                 expectingOperand = false;
 
