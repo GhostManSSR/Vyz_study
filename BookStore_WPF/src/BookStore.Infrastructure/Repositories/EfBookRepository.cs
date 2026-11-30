@@ -1,0 +1,52 @@
+using BookStore.Domain.Entities;
+using BookStore.Domain.Repositories;
+using BookStore.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace BookStore.Infrastructure.Repositories;
+
+public sealed class EfBookRepository(BookStoreDbContext db) : IBookRepository
+{
+    public async Task<IReadOnlyList<Book>> ListAsync(string? query, CancellationToken ct = default)
+    {
+        var books = db.Books.AsNoTracking().Include(b => b.Author).AsQueryable();
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            string term = query.Trim().ToLower();
+            books = books.Where(b => b.Title.ToLower().Contains(term) ||
+                b.Author.Name.ToLower().Contains(term));
+        }
+        return await books.OrderBy(b => b.Title).Take(150).ToListAsync(ct);
+    }
+
+    public Task<Book?> GetAsync(int id, CancellationToken ct = default) =>
+        db.Books.Include(b => b.Author).FirstOrDefaultAsync(b => b.Id == id, ct);
+
+    public async Task<HashSet<string>> ImportedSourceFilesAsync(CancellationToken ct = default) =>
+        (await db.Books.AsNoTracking().Where(b => b.SourceFile != null)
+            .Select(b => b.SourceFile!).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+
+    public async Task AddAsync(Book book, CancellationToken ct = default)
+    {
+        db.Books.Add(book);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task AddRangeAsync(IReadOnlyCollection<Book> books, CancellationToken ct = default)
+    {
+        db.Books.AddRange(books);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task UpdateAsync(Book book, CancellationToken ct = default)
+    {
+        // GetAsync loaded a tracked entity. No detached replacement or raw SQL required.
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task DeleteAsync(Book book, CancellationToken ct = default)
+    {
+        db.Books.Remove(book);
+        await db.SaveChangesAsync(ct);
+    }
+}
