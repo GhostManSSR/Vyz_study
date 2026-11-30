@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="src/BookStore.Domain/BookStore.Domain.csproj" />
+  <Project Path="src/BookStore.Application/BookStore.Application.csproj" />
+  <Project Path="src/BookStore.Infrastructure/BookStore.Infrastructure.csproj" />
+  <Project Path="src/BookStore.Desktop/BookStore.Desktop.csproj" />
+  <Project Path="tests/BookStore.SmokeTests/BookStore.SmokeTests.csproj" />
+</Solution>
