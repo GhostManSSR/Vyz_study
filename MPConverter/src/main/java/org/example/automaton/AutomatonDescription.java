@@ -42,7 +42,7 @@ public class AutomatonDescription {
     private static String outputOperator(String operator) {
 
         if (operator.equals("~")) {
-            return "neg пробел";
+            return "~ пробел";
         }
 
         return operator + " пробел";
@@ -99,7 +99,7 @@ public class AutomatonDescription {
         );
 
         System.out.println(
-                "V' = {num, +, -, *, /, neg}"
+                "V' = {num, +, -, *, /, ~}"
         );
 
         System.out.println("q0 — состояние ожидания операнда");
@@ -132,7 +132,7 @@ public class AutomatonDescription {
 
         System.out.println("~ — внутреннее обозначение унарного минуса");
 
-        System.out.println("neg — выходное обозначение унарного минуса");
+        System.out.println("~ — выходное обозначение унарного минуса");
 
         System.out.println("lambda — пустая последовательность");
 
@@ -151,10 +151,6 @@ public class AutomatonDescription {
         System.out.println("p(/) = 2");
 
         System.out.println("p(~) = 3");
-
-        System.out.println(
-                "Унарный минус является правоассоциативным оператором."
-        );
 
         System.out.println("\n2. Функция переходов:");
 
@@ -382,7 +378,7 @@ public class AutomatonDescription {
                 "~",
                 "q_a",
                 "",
-                "neg пробел"
+                "~ пробел"
         );
 
         // 2.12. Обработка конца выражения

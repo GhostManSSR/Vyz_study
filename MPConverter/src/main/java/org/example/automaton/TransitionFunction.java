@@ -80,7 +80,7 @@ public class TransitionFunction {
     private String getOutputOperator(char operator) {
 
         if (operator == '~') {
-            return "neg ";
+            return "~ ";
         }
 
         return operator + " ";
