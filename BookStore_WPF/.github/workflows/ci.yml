@@ -1,0 +1,25 @@
+name: BookStore CI
+on:
+  push:
+  pull_request:
+jobs:
+  core-smoke-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run core and parser checks
+        run: dotnet run --project tests/BookStore.SmokeTests --configuration Release
+  wpf-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore solution
+        run: dotnet restore BookStore.slnx
+      - name: Build Windows desktop app
+        run: dotnet build BookStore.slnx --configuration Release --no-restore
