@@ -56,6 +56,7 @@ public sealed class BookImportService(
             var authorCache = (await authors.ListAsync(ct))
                 .ToDictionary(a => a.Name, a => a.Id, StringComparer.OrdinalIgnoreCase);
             var newBooks = new List<Book>();
+            var seenTitles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int skipped = 0;
 
             foreach (var item in parsed.OrderBy(p => p.SourceFile, StringComparer.Ordinal))
@@ -74,8 +75,16 @@ public sealed class BookImportService(
                         authorId = author.Id;
                         authorCache.Add(author.Name, authorId);
                     }
+                    string titleKey = $"{authorId}:{item.Title.Trim()}";
+                    if (!seenTitles.Add(titleKey) ||
+                        await books.HasTitleForAuthorAsync(item.Title, authorId, cancellationToken: ct))
+                    {
+                        skipped++;
+                        continue;
+                    }
                     var book = new Book(item.Title, authorId, item.Price,
-                        "Импортирована из файла " + item.SourceFile, item.Content, item.SourceFile);
+                        "Импортирована из файла " + item.SourceFile,
+                        string.Join("\f", item.Pages), item.SourceFile, item.Annotation);
                     newBooks.Add(book);
                     knownSources.Add(item.SourceFile);
                 }
