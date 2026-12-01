@@ -13,7 +13,6 @@ public class Main {
 
         Scanner scanner = new Scanner(System.in);
 
-        // Вывод формального описания автомата
         AutomatonDescription.print();
 
         System.out.println("======================================");
@@ -26,13 +25,11 @@ public class Main {
 
         try {
 
-            // Проверка входного выражения
             ExpressionValidator validator =
                     new ExpressionValidator();
 
             validator.validate(expression);
 
-            // Создание и запуск автомата
             PushdownTransducer transducer =
                     new PushdownTransducer(true);
 

@@ -1,3 +1,4 @@
+
 package org.example.automaton;
 
 import org.example.exception.ConversionException;
@@ -36,9 +37,6 @@ public class PushdownTransducer {
         this.showSteps = showSteps;
     }
 
-    /*
-     * Основной метод преобразования выражения в ОПЗ.
-     */
     public String convert(String expression) {
 
         if (expression == null || expression.isBlank()) {
@@ -58,6 +56,8 @@ public class PushdownTransducer {
 
         remainingInput = expression;
 
+        //boolean unaryMinusAllowed = false;
+
         int position = 0;
 
         boolean expectingOperand = true;
@@ -68,7 +68,6 @@ public class PushdownTransducer {
 
             char current = expression.charAt(position);
 
-            // Пропуск пробелов
             if (Character.isWhitespace(current)) {
 
                 position++;
@@ -78,13 +77,29 @@ public class PushdownTransducer {
                 continue;
             }
 
-            /*
-             * Унарный минус.
-             *
-             * Если ожидается операнд, символ '-' является
-             * унарной операцией и помещается в магазин как '~'.
-             */
             if (current == '-' && expectingOperand) {
+
+                int nextPosition = position + 1;
+
+                while (nextPosition < expression.length()
+                        && Character.isWhitespace(expression.charAt(nextPosition))) {
+                    nextPosition++;
+                }
+
+                if (nextPosition < expression.length()
+                        && expression.charAt(nextPosition) == '-') {
+
+                    throw new ConversionException(
+                            "Лексическая ошибка: два знака минуса подряд"
+                    );
+                }
+
+//                if (!unaryMinusAllowed) {
+//
+//                    throw new ConversionException(
+//                            "Унарный минус допускается только после открывающей скобки"
+//                    );
+//                }
 
                 position++;
 
@@ -92,12 +107,13 @@ public class PushdownTransducer {
 
                 processOperator('~');
 
+                //unaryMinusAllowed = false;
+
                 expectingOperand = true;
 
                 continue;
             }
 
-            // Число
             if (Character.isDigit(current) || current == '.') {
 
                 if (!expectingOperand) {
@@ -119,16 +135,18 @@ public class PushdownTransducer {
 
                 expectingOperand = false;
 
+                //unaryMinusAllowed = false;
+
                 continue;
             }
 
-            // Бинарный оператор
             if (transitions.isBinaryOperator(current)) {
 
                 if (expectingOperand) {
 
                     throw new ConversionException(
-                            "Некорректное расположение оператора: " + current
+                            "Некорректное расположение оператора: "
+                                    + current
                     );
                 }
 
@@ -139,11 +157,11 @@ public class PushdownTransducer {
                 processOperator(current);
 
                 expectingOperand = true;
+                //unaryMinusAllowed = false;
 
                 continue;
             }
 
-            // Открывающая скобка
             if (current == '(') {
 
                 if (!expectingOperand) {
@@ -161,10 +179,11 @@ public class PushdownTransducer {
 
                 expectingOperand = true;
 
+                //unaryMinusAllowed = true;
+
                 continue;
             }
 
-            // Закрывающая скобка
             if (current == ')') {
 
                 if (expectingOperand) {
@@ -181,12 +200,27 @@ public class PushdownTransducer {
                 processClosingBracket();
 
                 expectingOperand = false;
+            //    unaryMinusAllowed = false;
 
                 continue;
             }
 
             throw new ConversionException(
                     "Недопустимый символ: " + current
+            );
+        }
+
+        if (expectingOperand) {
+
+            throw new ConversionException(
+                    "Выражение не может заканчиваться оператором или скобкой"
+            );
+        }
+
+        if (state == State.Q_NEG) {
+
+            throw new ConversionException(
+                    "После унарного минуса должно следовать число"
             );
         }
 
@@ -210,11 +244,6 @@ public class PushdownTransducer {
         return output.getContent();
     }
 
-    /*
-     * Считывание числовой лексемы.
-     *
-     * Знак минуса сюда не входит.
-     */
     private int readNumber(String expression, int position) {
 
         int dotCount = 0;
@@ -259,9 +288,6 @@ public class PushdownTransducer {
         return position;
     }
 
-    /*
-     * Обработка числовой лексемы.
-     */
     private void processNumber(String number) {
 
         output.write(number + " ");
@@ -269,53 +295,132 @@ public class PushdownTransducer {
         state = State.Q_AFTER_OPERAND;
 
         addConfiguration(false);
-    }
 
-    /*
-     * Обработка бинарного или унарного оператора.
-     *
-     * Для унарного минуса передаётся символ '~'.
-     */
-    private void processOperator(char operator) {
+        if (!stack.isEmpty() && stack.peek() == '~') {
 
-        state = transitions.getOperatorState(operator);
-
-        addConfiguration(false);
-
-        // Извлечение операторов согласно приоритетам
-        while (true) {
-
-            if (stack.isEmpty()) {
-
-                throw new ConversionException(
-                        "Магазинная память неожиданно опустела"
-                );
-            }
-
-            char top = stack.peek();
-
-            Transition transition =
-                    transitions.lambdaOperator(state, top);
-
-            if (transition == null) {
-                break;
-            }
+            Transition transition = new Transition(
+                    State.Q_AFTER_OPERAND,
+                    "",
+                    "~ "
+            );
 
             applyTransition(transition);
         }
+    }
 
-        // Помещение поступившего оператора в магазин
-        Transition transition =
-                transitions.pushOperator(state, stack.peek());
+    private void processOperator(char operator) {
 
-        if (transition == null) {
+        boolean unary = operator == '~';
+
+        if (unary) {
+
+            state = State.Q_NEG;
+
+        } else {
+
+            state = transitions.getOperatorState(operator);
+        }
+
+        addConfiguration(false);
+
+        if (!unary) {
+
+            while (!stack.isEmpty()) {
+
+                char top = stack.peek();
+
+                if (top == 'E' || top == '(') {
+                    break;
+                }
+
+                if (!isStackOperator(top)) {
+                    break;
+                }
+
+                if (priority(top) < priority(operator)) {
+                    break;
+                }
+
+                popOperator(state);
+            }
+        }
+
+        if (stack.isEmpty()) {
 
             throw new ConversionException(
-                    "Не удалось поместить оператор в магазин"
+                    "Магазинная память неожиданно опустела"
             );
         }
 
+        char top = stack.peek();
+
+        State nextState = unary
+                ? State.Q_NEG
+                : State.Q0;
+
+        Transition transition = new Transition(
+                nextState,
+                operator + String.valueOf(top),
+                ""
+        );
+
         applyTransition(transition);
+    }
+
+    private void popOperator(State nextState) {
+
+        if (stack.isEmpty()) {
+
+            throw new ConversionException(
+                    "Магазинная память неожиданно опустела"
+            );
+        }
+
+        char operator = stack.peek();
+
+        if (!isStackOperator(operator)) {
+
+            throw new ConversionException(
+                    "Некорректный символ в магазинной памяти"
+            );
+        }
+
+        Transition transition = new Transition(
+                nextState,
+                "",
+                operator + " "
+        );
+
+        applyTransition(transition);
+    }
+
+    /*
+     * Проверка принадлежности символа к операторам магазина.
+     */
+    private boolean isStackOperator(char operator) {
+
+        return operator == '+'
+                || operator == '-'
+                || operator == '*'
+                || operator == '/'
+                || operator == '~';
+    }
+
+    /*
+     * Определение приоритета оператора.
+     */
+    private int priority(char operator) {
+
+        return switch (operator) {
+
+            case '+', '-' -> 1;
+
+            case '*', '/' -> 2;
+
+            case '~' -> 3;
+
+            default -> -1;
+        };
     }
 
     /*
@@ -343,6 +448,9 @@ public class PushdownTransducer {
 
     /*
      * Обработка закрывающей скобки.
+     *
+     * Операторы извлекаются до открывающей скобки.
+     * Сама открывающая скобка удаляется без вывода.
      */
     private void processClosingBracket() {
 
@@ -350,7 +458,6 @@ public class PushdownTransducer {
 
         addConfiguration(false);
 
-        // Извлечение операторов до открывающей скобки
         while (true) {
 
             if (stack.isEmpty()) {
@@ -362,46 +469,42 @@ public class PushdownTransducer {
 
             char top = stack.peek();
 
-            Transition transition =
-                    transitions.lambdaClose(state, top);
-
-            if (transition == null) {
+            if (top == 'E') {
 
                 throw new ConversionException(
                         "Закрывающая скобка без соответствующей открывающей"
                 );
             }
 
-            applyTransition(transition);
-
             if (top == '(') {
-                break;
-            }
-        }
 
-        /*
-         * После закрывающей скобки проверяем наличие унарного минуса,
-         * который был помещён в магазин перед этой скобкой.
-         *
-         * Пример: -(3+4)
-         *
-         * После удаления '(' в магазине останется '~'.
-         */
-        while (!stack.isEmpty() && stack.peek() == '~') {
+                Transition transition = new Transition(
+                        State.Q_AFTER_OPERAND,
+                        "",
+                        ""
+                );
 
-            Transition transition =
-                    transitions.lambdaClose(state, stack.peek());
+                applyTransition(transition);
 
-            if (transition == null) {
                 break;
             }
 
-            applyTransition(transition);
+            if (!isStackOperator(top)) {
+
+                throw new ConversionException(
+                        "Некорректный символ в магазинной памяти"
+                );
+            }
+
+            popOperator(State.Q_CLOSE);
         }
     }
 
     /*
      * Обработка конца входной последовательности.
+     *
+     * Все оставшиеся операторы извлекаются из магазина.
+     * После этого удаляется начальный символ E.
      */
     private void processEnd() {
 
@@ -420,21 +523,34 @@ public class PushdownTransducer {
 
             char top = stack.peek();
 
-            Transition transition =
-                    transitions.lambdaEnd(top);
-
-            if (transition == null) {
+            if (top == '(') {
 
                 throw new ConversionException(
                         "Обнаружена незакрытая открывающая скобка"
                 );
             }
 
-            applyTransition(transition);
+            if (top == 'E') {
 
-            if (state == State.Q_FINAL) {
+                Transition transition = new Transition(
+                        State.Q_FINAL,
+                        "",
+                        ""
+                );
+
+                applyTransition(transition);
+
                 break;
             }
+
+            if (!isStackOperator(top)) {
+
+                throw new ConversionException(
+                        "Некорректный символ в магазинной памяти"
+                );
+            }
+
+            popOperator(State.Q_END);
         }
 
         if (!stack.isEmpty()) {
@@ -449,6 +565,13 @@ public class PushdownTransducer {
      * Применение перехода.
      */
     private void applyTransition(Transition transition) {
+
+        if (stack.isEmpty()) {
+
+            throw new ConversionException(
+                    "Невозможно выполнить переход: магазин пуст"
+            );
+        }
 
         stack.pop();
 
@@ -519,12 +642,13 @@ public class PushdownTransducer {
         };
     }
 
-    /*
-     * Форматирование магазина.
-     */
     private String formatStack() {
 
         String content = stack.getContent();
+
+        if (content == null || content.isBlank() || content.equals("[]")) {
+            return "lambda";
+        }
 
         return content
                 .replace("[", "")
