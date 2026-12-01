@@ -38,3 +38,24 @@ CREATE UNIQUE INDEX ux_authors_name ON authors(name);
 CREATE UNIQUE INDEX ux_books_source_file ON books(source_file) WHERE source_file IS NOT NULL;
 CREATE INDEX ix_books_author_id ON books(author_id);
 CREATE INDEX ix_orders_book_id ON orders(book_id);
+
+--changeset bookstore:005-add-book-annotations
+ALTER TABLE books ADD COLUMN annotation TEXT NOT NULL DEFAULT '';
+
+--changeset bookstore:006-unique-book-title-per-author
+CREATE UNIQUE INDEX ux_books_author_title_ci ON books (author_id, lower(title));
+
+--changeset bookstore:007-book-stock-and-order-reservations
+ALTER TABLE books
+    ADD COLUMN stock_quantity INTEGER NOT NULL DEFAULT 10,
+    ADD COLUMN reserved_quantity INTEGER NOT NULL DEFAULT 0,
+    ADD CONSTRAINT ck_books_stock_nonnegative CHECK (stock_quantity >= 0),
+    ADD CONSTRAINT ck_books_reserved_stock CHECK (
+        reserved_quantity >= 0 AND reserved_quantity <= stock_quantity
+    );
+
+ALTER TABLE orders
+    ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1,
+    ADD COLUMN status VARCHAR(16) NOT NULL DEFAULT 'Fulfilled',
+    ADD CONSTRAINT ck_orders_quantity CHECK (quantity > 0),
+    ADD CONSTRAINT ck_orders_status CHECK (status IN ('Reserved', 'Fulfilled', 'Cancelled'));
