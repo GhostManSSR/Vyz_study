@@ -29,9 +29,13 @@ public sealed class BookStoreDbContext(DbContextOptions<BookStoreDbContext> opti
             entity.Property(b => b.AuthorId).HasColumnName("author_id");
             entity.Property(b => b.Price).HasColumnName("price").HasPrecision(10, 2);
             entity.Property(b => b.Description).HasColumnName("description").HasMaxLength(800).IsRequired();
+            entity.Property(b => b.Annotation).HasColumnName("annotation").HasColumnType("text").IsRequired();
             entity.Property(b => b.Content).HasColumnName("content").HasColumnType("text").IsRequired();
             entity.Property(b => b.SourceFile).HasColumnName("source_file").HasMaxLength(260);
             entity.Property(b => b.CreatedAtUtc).HasColumnName("created_at_utc").HasColumnType("timestamp with time zone");
+            entity.Property(b => b.StockQuantity).HasColumnName("stock_quantity").IsRequired();
+            entity.Property(b => b.ReservedQuantity).HasColumnName("reserved_quantity").IsRequired();
+            entity.Ignore(b => b.AvailableQuantity);
             entity.HasOne(b => b.Author).WithMany(a => a.Books)
                 .HasForeignKey(b => b.AuthorId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(b => b.AuthorId).HasDatabaseName("ix_books_author_id");
@@ -47,6 +51,8 @@ public sealed class BookStoreDbContext(DbContextOptions<BookStoreDbContext> opti
             entity.Property(o => o.BookId).HasColumnName("book_id");
             entity.Property(o => o.CustomerName).HasColumnName("customer_name").HasMaxLength(80).IsRequired();
             entity.Property(o => o.UnitPrice).HasColumnName("unit_price").HasPrecision(10, 2);
+            entity.Property(o => o.Quantity).HasColumnName("quantity").IsRequired();
+            entity.Property(o => o.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(16).IsRequired();
             entity.Property(o => o.CreatedAtUtc).HasColumnName("created_at_utc").HasColumnType("timestamp with time zone");
             entity.HasOne(o => o.Book).WithMany(b => b.Orders)
                 .HasForeignKey(o => o.BookId).OnDelete(DeleteBehavior.Restrict);
