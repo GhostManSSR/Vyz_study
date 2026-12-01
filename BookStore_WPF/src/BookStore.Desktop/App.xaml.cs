@@ -36,6 +36,7 @@ public partial class App : System.Windows.Application
             builder.Services.AddScoped<IOrderRepository, EfOrderRepository>();
             builder.Services.AddScoped<AuthorService>();
             builder.Services.AddScoped<BookService>();
+            builder.Services.AddScoped<BookExportService>();
             builder.Services.AddScoped<OrderService>();
             builder.Services.AddSingleton<BookTextParser>();
             builder.Services.AddSingleton<ImportGate>();
