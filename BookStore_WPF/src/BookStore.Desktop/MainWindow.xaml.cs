@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -7,6 +9,7 @@ using BookStore.Application.Models;
 using BookStore.Application.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Win32;
 
 namespace BookStore.Desktop;
 
@@ -17,12 +20,16 @@ namespace BookStore.Desktop;
 /// </summary>
 public partial class MainWindow : Window
 {
+    private const int CatalogPageSize = 20;
     private readonly IServiceScopeFactory _scopes;
     private readonly IConfiguration _configuration;
     private readonly CancellationTokenSource _lifetime = new();
     private bool _initialized;
     private bool _busy;
     private bool _loadingLists;
+    private int _catalogPage = 1;
+    private int _catalogTotalPages = 1;
+    private string[] _selectedBookPages = [];
 
     public MainWindow(IServiceScopeFactory scopes, IConfiguration configuration)
     {
@@ -94,8 +101,17 @@ public partial class MainWindow : Window
 
         // All operations within one scope are awaited sequentially, never concurrently.
         var authors = await provider.GetRequiredService<AuthorService>().ListAsync(_lifetime.Token);
-        var books = await provider.GetRequiredService<BookService>()
-            .ListAsync(SearchTextBox.Text, _lifetime.Token);
+        var (minPrice, maxPrice) = ReadPriceFilters();
+        var bookService = provider.GetRequiredService<BookService>();
+        var catalog = await bookService.ListPageAsync(SearchTextBox.Text, minPrice, maxPrice,
+            _catalogPage, CatalogPageSize, _lifetime.Token);
+        if (_catalogPage > catalog.TotalPages)
+        {
+            _catalogPage = catalog.TotalPages;
+            catalog = await bookService.ListPageAsync(SearchTextBox.Text, minPrice, maxPrice,
+                _catalogPage, CatalogPageSize, _lifetime.Token);
+        }
+        _catalogTotalPages = catalog.TotalPages;
         var adminBooks = await provider.GetRequiredService<BookService>()
             .ListAsync(ct: _lifetime.Token);
         var orders = await provider.GetRequiredService<OrderService>().ListRecentAsync(_lifetime.Token);
@@ -105,12 +121,16 @@ public partial class MainWindow : Window
         {
             AdminAuthorsCombo.ItemsSource = authors;
             AdminAuthorsList.ItemsSource = authors;
-            CatalogGrid.ItemsSource = books;
+            CatalogGrid.ItemsSource = catalog.Books;
             AdminBooksGrid.ItemsSource = adminBooks;
-            BookCountText.Text = $"{books.Count} книг";
+            BookCountText.Text = $"{catalog.TotalCount} книг";
+            PageStatusText.Text = $"Страница {_catalogPage} из {catalog.TotalPages}";
+            PreviousPageButton.IsEnabled = _catalogPage > 1;
+            NextPageButton.IsEnabled = _catalogPage < catalog.TotalPages;
 
             // Preserve selection after CRUD/refresh if the book still exists.
-            CatalogGrid.SelectedItem = books.FirstOrDefault(b => b.Id == catalogId) ?? books.FirstOrDefault();
+            CatalogGrid.SelectedItem = catalog.Books.FirstOrDefault(b => b.Id == catalogId)
+                ?? catalog.Books.FirstOrDefault();
             AdminBooksGrid.SelectedItem = adminBooks.FirstOrDefault(b => b.Id == editorId);
             OrdersGrid.ItemsSource = orders;
         }
@@ -121,7 +141,8 @@ public partial class MainWindow : Window
 
         FillEditorFromSelection();
         await LoadBookDetailsAsync();
-        StatusText.Text = $"Каталог обновлён: {books.Count} книг, {authors.Count} авторов, {orders.Count} заказов.";
+        StatusText.Text = $"Каталог: {catalog.TotalCount} книг, страница {_catalogPage} из {catalog.TotalPages}, " +
+                          $"{authors.Count} авторов, {orders.Count} заказов.";
     }
 
     private async Task LoadBookDetailsAsync()
@@ -132,7 +153,9 @@ public partial class MainWindow : Window
             SelectedBookTitle.Text = "Выберите книгу";
             SelectedBookMeta.Text = "";
             SelectedBookDescription.Text = "";
-            SelectedBookContent.Text = "";
+            _selectedBookPages = [];
+            ReadBookButton.IsEnabled = false;
+            ReadBookButton.Visibility = Visibility.Collapsed;
             OrderButton.IsEnabled = false;
             return;
         }
@@ -145,22 +168,42 @@ public partial class MainWindow : Window
             SelectedBookTitle.Text = "Книга удалена";
             SelectedBookMeta.Text = "Обновите список";
             SelectedBookDescription.Text = "";
-            SelectedBookContent.Text = "";
+            _selectedBookPages = [];
+            ReadBookButton.IsEnabled = false;
+            ReadBookButton.Visibility = Visibility.Collapsed;
             OrderButton.IsEnabled = false;
             return;
         }
 
         SelectedBookTitle.Text = details.Title;
-        SelectedBookMeta.Text = $"{details.Author}  •  {details.Price:N2} ₽";
-        SelectedBookDescription.Text = string.IsNullOrWhiteSpace(details.Description)
-            ? "Описание не добавлено." : details.Description;
-        const int maxPreview = 8000;
-        SelectedBookContent.Text = string.IsNullOrWhiteSpace(details.Content)
-            ? "Текст книги не загружен."
-            : details.Content.Length <= maxPreview
-                ? details.Content
-                : details.Content[..maxPreview] + "\n\n… Показаны первые 8000 символов.";
-        OrderButton.IsEnabled = true;
+        var bookSummary = CatalogGrid.SelectedItem as BookSummary;
+        int availableQuantity = bookSummary?.AvailableQuantity ?? 0;
+        SelectedBookMeta.Text = $"{details.Author}  •  {details.Price:N2} ₽  •  В наличии: {availableQuantity}";
+        SelectedBookDescription.Text = string.IsNullOrWhiteSpace(details.Annotation)
+            ? "Аннотация не добавлена." : details.Annotation;
+        _selectedBookPages = details.Content.Split('\f', StringSplitOptions.RemoveEmptyEntries);
+        ReadBookButton.Visibility = Visibility.Visible;
+        ReadBookButton.IsEnabled = _selectedBookPages.Length > 0;
+        OrderButton.IsEnabled = availableQuantity > 0;
+    }
+
+    private (decimal? MinPrice, decimal? MaxPrice) ReadPriceFilters()
+    {
+        decimal? minPrice = ParseOptionalPrice(MinPriceTextBox.Text, "минимальной");
+        decimal? maxPrice = ParseOptionalPrice(MaxPriceTextBox.Text, "максимальной");
+        if (minPrice.HasValue && maxPrice.HasValue && minPrice > maxPrice)
+            throw new ArgumentException("Минимальная цена не может быть больше максимальной.");
+        return (minPrice, maxPrice);
+    }
+
+    private static decimal? ParseOptionalPrice(string text, string label)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        string normalized = text.Trim().Replace(',', '.');
+        if (!decimal.TryParse(normalized, NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out decimal price) || price < 0)
+            throw new ArgumentException($"Укажите корректную {label} цену (например, 499,90).");
+        return price;
     }
 
     private void FillEditorFromSelection()
@@ -175,7 +218,8 @@ public partial class MainWindow : Window
         var author = authors?.FirstOrDefault(a => a.Name == book.Author);
         AdminTitleTextBox.Text = book.Title;
         AdminPriceTextBox.Text = book.Price.ToString("0.00", CultureInfo.CurrentCulture);
-        AdminDescriptionTextBox.Text = book.Description;
+        AdminAnnotationTextBox.Text = book.Annotation;
+        AdminStockTextBox.Text = book.StockQuantity.ToString(CultureInfo.InvariantCulture);
         AdminAuthorsCombo.SelectedValue = author?.Id;
     }
 
@@ -183,11 +227,12 @@ public partial class MainWindow : Window
     {
         AdminTitleTextBox.Clear();
         AdminPriceTextBox.Clear();
-        AdminDescriptionTextBox.Clear();
+        AdminAnnotationTextBox.Clear();
+        AdminStockTextBox.Text = "10";
         AdminAuthorsCombo.SelectedIndex = -1;
     }
 
-    private (string Title, int AuthorId, decimal Price, string Description) ReadEditor()
+    private (string Title, int AuthorId, decimal Price, string Annotation, int StockQuantity) ReadEditor()
     {
         if (AdminAuthorsCombo.SelectedValue is not int authorId)
             throw new ArgumentException("Выберите автора книги.");
@@ -196,7 +241,10 @@ public partial class MainWindow : Window
         if (!decimal.TryParse(normalized, NumberStyles.AllowDecimalPoint,
                 CultureInfo.InvariantCulture, out decimal price))
             throw new ArgumentException("Некорректная цена. Пример: 499,90 или 499.90.");
-        return (AdminTitleTextBox.Text, authorId, price, AdminDescriptionTextBox.Text);
+        if (!int.TryParse(AdminStockTextBox.Text.Trim(), NumberStyles.None,
+                CultureInfo.InvariantCulture, out int stockQuantity) || stockQuantity < 0)
+            throw new ArgumentException("Остаток должен быть целым неотрицательным числом.");
+        return (AdminTitleTextBox.Text, authorId, price, AdminAnnotationTextBox.Text, stockQuantity);
     }
 
     private void ShowImportReport(ImportReport report)
@@ -215,12 +263,18 @@ public partial class MainWindow : Window
         await RunUiAsync(LoadBookDetailsAsync, "Чтение книги...");
     }
 
-    private async void SearchButton_Click(object sender, RoutedEventArgs e) =>
+    private async void SearchButton_Click(object sender, RoutedEventArgs e)
+    {
+        _catalogPage = 1;
         await RunUiAsync(RefreshAllAsync, "Поиск книг...");
+    }
 
     private async void ResetSearchButton_Click(object sender, RoutedEventArgs e)
     {
         SearchTextBox.Clear();
+        MinPriceTextBox.Clear();
+        MaxPriceTextBox.Clear();
+        _catalogPage = 1;
         await RunUiAsync(RefreshAllAsync, "Загрузка книг...");
     }
 
@@ -229,8 +283,58 @@ public partial class MainWindow : Window
         if (e.Key == Key.Enter)
         {
             e.Handled = true;
+            _catalogPage = 1;
             await RunUiAsync(RefreshAllAsync, "Поиск книг...");
         }
+    }
+
+    private async void PreviousPageButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_catalogPage <= 1) return;
+        _catalogPage--;
+        await RunUiAsync(RefreshAllAsync, "Загрузка страницы каталога...");
+    }
+
+    private async void NextPageButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_catalogPage >= _catalogTotalPages) return;
+        _catalogPage++;
+        await RunUiAsync(RefreshAllAsync, "Загрузка страницы каталога...");
+    }
+
+    private void ReadBookButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedBookPages.Length == 0 ||
+            CatalogGrid.SelectedItem is not BookSummary selected)
+            return;
+
+        var reader = new BookReaderWindow(selected.Title, _selectedBookPages) { Owner = this };
+        reader.ShowDialog();
+    }
+
+    private async void ExportButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "Экспорт каталога",
+            Filter = "JSON (*.json)|*.json|CSV (*.csv)|*.csv|TXT (*.txt)|*.txt",
+            FilterIndex = 1,
+            AddExtension = true,
+            OverwritePrompt = true,
+            FileName = "books"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        string format = dialog.FilterIndex switch { 1 => "json", 2 => "csv", 3 => "txt", _ => "json" };
+        await RunUiAsync(async () =>
+        {
+            var (minPrice, maxPrice) = ReadPriceFilters();
+            using var scope = _scopes.CreateScope();
+            string content = await scope.ServiceProvider.GetRequiredService<BookExportService>()
+                .ExportAsync(format, SearchTextBox.Text, minPrice, maxPrice, _lifetime.Token);
+            await File.WriteAllTextAsync(dialog.FileName, content, new UTF8Encoding(true), _lifetime.Token);
+            StatusText.Text = $"Каталог экспортирован: {dialog.FileName}";
+        }, "Экспорт каталога...");
     }
 
     private async void OrderButton_Click(object sender, RoutedEventArgs e)
@@ -240,11 +344,15 @@ public partial class MainWindow : Window
             if (CatalogGrid.SelectedItem is not BookSummary selected)
                 throw new InvalidOperationException("Выберите книгу для заказа.");
             using var scope = _scopes.CreateScope();
+            if (!int.TryParse(OrderQuantityTextBox.Text.Trim(), NumberStyles.None,
+                    CultureInfo.InvariantCulture, out int quantity) || quantity < 1)
+                throw new ArgumentException("Укажите положительное целое количество книг.");
             await scope.ServiceProvider.GetRequiredService<OrderService>()
-                .CreateAsync(selected.Id, OrderCustomerTextBox.Text, _lifetime.Token);
+                .CreateAsync(selected.Id, OrderCustomerTextBox.Text, quantity, _lifetime.Token);
             OrderCustomerTextBox.Clear();
+            OrderQuantityTextBox.Text = "1";
             await RefreshAllAsync();
-            MessageBox.Show(this, "Заказ оформлен и сохранён в PostgreSQL.",
+            MessageBox.Show(this, "Заказ оформлен, книги зарезервированы.",
                 "Готово", MessageBoxButton.OK, MessageBoxImage.Information);
         }, "Оформление заказа...");
     }
@@ -267,7 +375,8 @@ public partial class MainWindow : Window
             var editor = ReadEditor();
             using var scope = _scopes.CreateScope();
             await scope.ServiceProvider.GetRequiredService<BookService>()
-                .CreateAsync(editor.Title, editor.AuthorId, editor.Price, editor.Description, _lifetime.Token);
+                .CreateAsync(editor.Title, editor.AuthorId, editor.Price, editor.Annotation,
+                    editor.StockQuantity, _lifetime.Token);
             AdminBooksGrid.SelectedItem = null;
             await RefreshAllAsync();
             StatusText.Text = "Новая книга добавлена.";
@@ -284,7 +393,7 @@ public partial class MainWindow : Window
             using var scope = _scopes.CreateScope();
             await scope.ServiceProvider.GetRequiredService<BookService>()
                 .UpdateAsync(selected.Id, editor.Title, editor.AuthorId, editor.Price,
-                    editor.Description, _lifetime.Token);
+                    editor.Annotation, editor.StockQuantity, _lifetime.Token);
             await RefreshAllAsync();
             StatusText.Text = "Изменения сохранены в PostgreSQL.";
         }, "Обновление книги...");
@@ -340,4 +449,39 @@ public partial class MainWindow : Window
 
     private async void RefreshButton_Click(object sender, RoutedEventArgs e) =>
         await RunUiAsync(RefreshAllAsync, "Обновление данных...");
+
+    private void OrdersGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        bool canManage = (OrdersGrid.SelectedItem as OrderSummary)?.IsReserved == true;
+        FulfillOrderButton.IsEnabled = canManage;
+        CancelReservationButton.IsEnabled = canManage;
+    }
+
+    private async void FulfillOrderButton_Click(object sender, RoutedEventArgs e)
+    {
+        await RunUiAsync(async () =>
+        {
+            if (OrdersGrid.SelectedItem is not OrderSummary { IsReserved: true } selected)
+                throw new InvalidOperationException("Выберите активный резерв.");
+            using var scope = _scopes.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<OrderService>()
+                .FulfillAsync(selected.Id, _lifetime.Token);
+            await RefreshAllAsync();
+            StatusText.Text = "Резерв выполнен, остаток уменьшен.";
+        }, "Выполнение резерва...");
+    }
+
+    private async void CancelReservationButton_Click(object sender, RoutedEventArgs e)
+    {
+        await RunUiAsync(async () =>
+        {
+            if (OrdersGrid.SelectedItem is not OrderSummary { IsReserved: true } selected)
+                throw new InvalidOperationException("Выберите активный резерв.");
+            using var scope = _scopes.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<OrderService>()
+                .CancelAsync(selected.Id, _lifetime.Token);
+            await RefreshAllAsync();
+            StatusText.Text = "Резерв отменён, книги возвращены в доступный остаток.";
+        }, "Отмена резерва...");
+    }
 }
