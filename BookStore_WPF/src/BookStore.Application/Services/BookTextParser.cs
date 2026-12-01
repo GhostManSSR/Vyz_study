@@ -11,7 +11,7 @@ public sealed class BookTextParser
             throw new FormatException("Файл пуст.");
 
         using var reader = new StringReader(text.TrimStart('\uFEFF'));
-        string? title = null, author = null, priceText = null;
+        string? title = null, author = null, priceText = null, annotation = null;
         bool separatorFound = false;
 
         for (int i = 0; i < 20; i++)
@@ -32,6 +32,7 @@ public sealed class BookTextParser
                 case "title": title = value; break;
                 case "author": author = value; break;
                 case "price": priceText = value; break;
+                case "annotation": annotation = value; break;
             }
         }
 
@@ -44,7 +45,18 @@ public sealed class BookTextParser
         var content = reader.ReadToEnd().Trim();
         if (content.Length == 0) throw new FormatException("Текст книги пуст.");
         if (content.Length > 1_000_000) throw new FormatException("Текст книги слишком большой.");
+        string[] pages = content.Replace("\f", "\n=== PAGE ===\n", StringComparison.Ordinal)
+            .Split("=== PAGE ===", StringSplitOptions.None)
+            .Select(page => page.Trim())
+            .Where(page => page.Length > 0)
+            .ToArray();
+        if (pages.Length == 0) throw new FormatException("Текст книги не содержит страниц.");
+        annotation = string.IsNullOrWhiteSpace(annotation)
+            ? BookAnnotation.FromFirstPage(pages[0])
+            : annotation.Trim();
+        if (annotation.Length > 5000)
+            throw new FormatException("Аннотация не должна превышать 5000 символов.");
 
-        return new ParsedBook(sourceFile, title.Trim(), author.Trim(), price, content);
+        return new ParsedBook(sourceFile, title.Trim(), author.Trim(), price, annotation, pages);
     }
 }
