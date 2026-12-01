@@ -25,11 +25,6 @@
           <TextBlock Text="Электронный книжный магазин" FontSize="12" Foreground="{StaticResource MutedBrush}"/>
         </StackPanel>
       </StackPanel>
-      <Border Grid.Column="1" Background="#E9EDF9" CornerRadius="12" Padding="16,8"
-              VerticalAlignment="Center">
-        <TextBlock Text="C#  •  WPF  •  EF Core  •  PostgreSQL" Foreground="{StaticResource PrimaryBrush}"
-                   FontSize="12" FontWeight="SemiBold"/>
-      </Border>
     </Grid>
 
     <TabControl x:Name="MainTabs" Grid.Row="1" Margin="30,0,30,10"
@@ -49,22 +44,44 @@
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
               </Grid.RowDefinitions>
-              <DockPanel Margin="0,0,0,15">
-                <TextBlock Text="Все книги" FontSize="22" FontWeight="Bold" DockPanel.Dock="Left"/>
-                <TextBlock x:Name="BookCountText" Text="0 книг" FontSize="12"
-                           Foreground="{StaticResource MutedBrush}" DockPanel.Dock="Right"
-                           HorizontalAlignment="Right" VerticalAlignment="Center"/>
-              </DockPanel>
+              <Grid Margin="0,0,0,15">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock Text="Все книги" FontSize="22" FontWeight="Bold"
+                           VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                  <TextBlock x:Name="BookCountText" Text="0 книг" FontSize="12"
+                             Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
+                             Margin="0,0,12,0"/>
+                  <Button Content="Экспорт" Margin="0"
+                          Style="{StaticResource OutlineButton}" Click="ExportButton_Click"/>
+                </StackPanel>
+              </Grid>
               <Grid Grid.Row="1" Margin="0,0,0,15">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="100"/>
+                  <ColumnDefinition Width="100"/>
                   <ColumnDefinition Width="Auto"/>
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBox x:Name="SearchTextBox" VerticalAlignment="Center" MinHeight="37"
-                         ToolTip="Поиск по названию или автору" KeyDown="SearchTextBox_KeyDown"/>
-                <Button Grid.Column="1" Content="Поиск" Margin="10,0,4,0" Click="SearchButton_Click"/>
-                <Button Grid.Column="2" Content="Сбросить" Margin="4,0,0,0"
+                <StackPanel Margin="0,0,8,0">
+                  <TextBlock Text="Искать по названию или автору" FontSize="11"
+                             Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4"/>
+                  <TextBox x:Name="SearchTextBox" MinHeight="37"
+                           ToolTip="Поиск по названию или автору" KeyDown="SearchTextBox_KeyDown"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                  <TextBlock Text="Цена от, ₽" FontSize="11"
+                             Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4"/>
+                  <TextBox x:Name="MinPriceTextBox" MinHeight="37" ToolTip="Цена от, ₽"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Margin="0,0,8,0">
+                  <TextBlock Text="Цена до, ₽" FontSize="11"
+                             Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4"/>
+                  <TextBox x:Name="MaxPriceTextBox" MinHeight="37" ToolTip="Цена до, ₽"/>
+                </StackPanel>
+                <Button Grid.Column="3" Content="Поиск" Margin="0,18,4,0" Click="SearchButton_Click"/>
+                <Button Grid.Column="4" Content="Сбросить" Margin="4,18,0,0"
                         Style="{StaticResource OutlineButton}" Click="ResetSearchButton_Click"/>
               </Grid>
               <DataGrid x:Name="CatalogGrid" Grid.Row="2" SelectionChanged="CatalogGrid_SelectionChanged">
@@ -72,10 +89,18 @@
                   <DataGridTextColumn Header="Название" Binding="{Binding Title}" Width="2*"/>
                   <DataGridTextColumn Header="Автор" Binding="{Binding Author}" Width="1.6*"/>
                   <DataGridTextColumn Header="Цена, ₽" Binding="{Binding Price, StringFormat=N2}" Width="*"/>
+                  <DataGridTextColumn Header="Доступно" Binding="{Binding AvailableQuantity}" Width="*"/>
                 </DataGrid.Columns>
               </DataGrid>
-              <TextBlock Grid.Row="3" Margin="0,12,0,0" Foreground="{StaticResource MutedBrush}"
-                         FontSize="12" Text="Выберите книгу, чтобы посмотреть описание и текст."/>
+              <DockPanel Grid.Row="3" Margin="0,10,0,0" LastChildFill="True">
+                <Button x:Name="PreviousPageButton" DockPanel.Dock="Left" Content="← Назад"
+                        Style="{StaticResource OutlineButton}" Click="PreviousPageButton_Click"/>
+                <Button x:Name="NextPageButton" DockPanel.Dock="Right" Content="Вперёд →"
+                        Style="{StaticResource OutlineButton}" Click="NextPageButton_Click"/>
+                <TextBlock x:Name="PageStatusText" Text="Страница 0 из 0"
+                           Foreground="{StaticResource MutedBrush}" FontSize="12"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </DockPanel>
             </Grid>
           </Border>
           <Border Grid.Column="1" Style="{StaticResource PanelBorder}" Margin="12,0,0,0">
@@ -95,24 +120,29 @@
               <TextBlock x:Name="SelectedBookMeta" Grid.Row="2" Text="Автор • Цена"
                          FontSize="13" Foreground="{StaticResource PrimaryBrush}"
                          Margin="0,0,0,13" TextWrapping="Wrap"/>
-              <TextBlock x:Name="SelectedBookDescription" Grid.Row="3" TextWrapping="Wrap"
-                         Foreground="{StaticResource MutedBrush}" Margin="0,0,0,14"/>
+              <StackPanel Grid.Row="3" Margin="0,0,0,14">
+                <TextBlock Text="Аннотация" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                <TextBlock x:Name="SelectedBookDescription" TextWrapping="Wrap"
+                           TextTrimming="CharacterEllipsis" MaxHeight="76"
+                           Foreground="{StaticResource MutedBrush}"/>
+              </StackPanel>
               <Grid Grid.Row="4">
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                <TextBlock Text="Текст книги" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,9"/>
-                <TextBox x:Name="SelectedBookContent" Grid.Row="1" IsReadOnly="True"
-                         TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
-                         HorizontalScrollBarVisibility="Disabled" Background="#F7F9FD"
-                         Padding="12"/>
+                <Button x:Name="ReadBookButton" Content="Читать первые 3 страницы"
+                        HorizontalAlignment="Left" VerticalAlignment="Top"
+                        Visibility="Collapsed"
+                        Click="ReadBookButton_Click"/>
               </Grid>
               <Border Grid.Row="5" Margin="0,15,0,0" BorderThickness="0,1,0,0"
                       BorderBrush="{StaticResource EdgeBrush}" Padding="0,15,0,0">
                 <StackPanel>
                   <TextBlock Text="Оформить заказ" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8"/>
                   <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <TextBox x:Name="OrderCustomerTextBox" ToolTip="Имя покупателя" MinHeight="39"/>
-                    <Button x:Name="OrderButton" Grid.Column="1" Content="Заказать"
+                    <TextBox x:Name="OrderQuantityTextBox" Grid.Column="1" Text="1"
+                             Margin="8,0,0,0" MinHeight="39" MaxLength="7"
+                             ToolTip="Количество экземпляров"/>
+                    <Button x:Name="OrderButton" Grid.Column="2" Content="Заказать"
                             Margin="10,0,0,0" Click="OrderButton_Click"/>
                   </Grid>
                   <TextBlock Text="Введите имя покупателя (от 2 символов)." FontSize="11"
@@ -135,11 +165,13 @@
             <StackPanel Grid.Column="0" Margin="0,0,12,0">
               <Border Style="{StaticResource PanelBorder}">
                 <StackPanel>
-                  <DockPanel Margin="0,0,0,14">
-                    <TextBlock Text="Управление книгами" FontSize="21" FontWeight="Bold" DockPanel.Dock="Left"/>
-                    <Button Content="Обновить" DockPanel.Dock="Right" Margin="0"
+                  <Grid Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBlock Text="Управление книгами" FontSize="21" FontWeight="Bold"
+                               VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Content="Обновить" Margin="0"
                             Style="{StaticResource OutlineButton}" Click="RefreshButton_Click"/>
-                  </DockPanel>
+                  </Grid>
                   <DataGrid x:Name="AdminBooksGrid" Height="235" Margin="0,0,0,16"
                             SelectionChanged="AdminBooksGrid_SelectionChanged">
                     <DataGrid.Columns>
@@ -147,12 +179,14 @@
                       <DataGridTextColumn Header="Название" Binding="{Binding Title}" Width="2*"/>
                       <DataGridTextColumn Header="Автор" Binding="{Binding Author}" Width="1.4*"/>
                       <DataGridTextColumn Header="Цена, ₽" Binding="{Binding Price, StringFormat=N2}" Width="*"/>
+                      <DataGridTextColumn Header="Остаток" Binding="{Binding StockQuantity}" Width="*"/>
+                      <DataGridTextColumn Header="Резерв" Binding="{Binding ReservedQuantity}" Width="*"/>
                     </DataGrid.Columns>
                   </DataGrid>
                   <TextBlock Text="Название книги" FontWeight="SemiBold" Margin="0,0,0,5"/>
                   <TextBox x:Name="AdminTitleTextBox" Margin="0,0,0,12" MaxLength="200"/>
                   <Grid Margin="0,0,0,12">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="1.5*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <StackPanel Margin="0,0,12,0">
                       <TextBlock Text="Автор" FontWeight="SemiBold" Margin="0,0,0,5"/>
                       <ComboBox x:Name="AdminAuthorsCombo" DisplayMemberPath="Name"
@@ -162,10 +196,14 @@
                       <TextBlock Text="Цена, ₽" FontWeight="SemiBold" Margin="0,0,0,5"/>
                       <TextBox x:Name="AdminPriceTextBox" MinHeight="38" ToolTip="Например 499,90"/>
                     </StackPanel>
+                    <StackPanel Grid.Column="2">
+                      <TextBlock Text="Остаток" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                      <TextBox x:Name="AdminStockTextBox" MinHeight="38" ToolTip="Количество экземпляров"/>
+                    </StackPanel>
                   </Grid>
-                  <TextBlock Text="Описание" FontWeight="SemiBold" Margin="0,0,0,5"/>
-                  <TextBox x:Name="AdminDescriptionTextBox" Height="77" AcceptsReturn="True"
-                           TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxLength="800"
+                  <TextBlock Text="Аннотация (не более 5000 символов)" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                  <TextBox x:Name="AdminAnnotationTextBox" Height="77" AcceptsReturn="True"
+                           TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxLength="5000"
                            Margin="0,0,0,13"/>
                   <WrapPanel>
                     <Button Content="Очистить форму" Style="{StaticResource OutlineButton}"
@@ -210,13 +248,22 @@
               <Border Style="{StaticResource PanelBorder}">
                 <StackPanel>
                   <TextBlock Text="Последние заказы" FontSize="19" FontWeight="Bold" Margin="0,0,0,12"/>
-                  <DataGrid x:Name="OrdersGrid" Height="220">
+                  <DataGrid x:Name="OrdersGrid" Height="180" SelectionChanged="OrdersGrid_SelectionChanged">
                     <DataGrid.Columns>
                       <DataGridTextColumn Header="Книга" Binding="{Binding BookTitle}" Width="2*"/>
                       <DataGridTextColumn Header="Покупатель" Binding="{Binding CustomerName}" Width="1.5*"/>
+                      <DataGridTextColumn Header="Шт." Binding="{Binding Quantity}" Width="50"/>
+                      <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="*"/>
                       <DataGridTextColumn Header="Цена, ₽" Binding="{Binding UnitPrice, StringFormat=N2}" Width="*"/>
                     </DataGrid.Columns>
                   </DataGrid>
+                  <WrapPanel Margin="0,10,0,0">
+                    <Button x:Name="FulfillOrderButton" Content="Выполнить резерв"
+                            IsEnabled="False" Click="FulfillOrderButton_Click"/>
+                    <Button x:Name="CancelReservationButton" Content="Отменить резерв"
+                            IsEnabled="False" Style="{StaticResource OutlineButton}"
+                            Click="CancelReservationButton_Click"/>
+                  </WrapPanel>
                 </StackPanel>
               </Border>
             </StackPanel>
