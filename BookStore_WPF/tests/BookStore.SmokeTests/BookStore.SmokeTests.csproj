@@ -4,5 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/BookStore.Application/BookStore.Application.csproj" />
+    <Content Include="../../books/05-*.txt;../../books/06-*.txt;../../books/07-*.txt;../../books/08-*.txt;../../books/09-*.txt"
+             Link="books/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

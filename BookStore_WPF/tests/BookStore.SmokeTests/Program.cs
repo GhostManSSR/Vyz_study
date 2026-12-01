@@ -1,5 +1,6 @@
 using BookStore.Application.Services;
 using BookStore.Domain.Entities;
+using System.Text;
 
 var parser = new BookTextParser();
 int passed = 0;
@@ -32,8 +33,43 @@ Check("TXT parser extracts metadata and text", () =>
 {
     var record = parser.Parse(validText, "book.txt");
     if (record.Title != "Test book" || record.Author != "Jane Doe" ||
-        record.Price != 12.50m || !record.Content.Contains("begins"))
+        record.Price != 12.50m || record.Pages.Count != 1 ||
+        !record.Pages[0].Contains("begins") || !record.Annotation.Contains("A story"))
         throw new InvalidOperationException("Неверные значения после парсинга.");
+});
+
+Check("TXT parser preserves explicit annotation and separates pages", () =>
+{
+    const string text = "Title: Test book\nAuthor: Jane Doe\nPrice: 12.50\n" +
+                        "Annotation: A short summary.\n---\nFirst page.\n=== PAGE ===\nSecond page.";
+    var record = parser.Parse(text, "book.txt");
+    if (record.Annotation != "A short summary." || record.Pages.Count != 2 ||
+        record.Pages[1] != "Second page.")
+        throw new InvalidOperationException("Аннотация или страницы разобраны неверно.");
+});
+
+Check("Bundled public-domain books parse into multiple pages", () =>
+{
+    string directory = Path.Combine(AppContext.BaseDirectory, "books");
+    string[] paths = Directory.GetFiles(directory, "*.txt");
+    if (paths.Length != 5)
+        throw new InvalidOperationException($"Ожидалось 5 TXT-книг, найдено {paths.Length}.");
+
+    foreach (string path in paths)
+    {
+        var parsed = parser.Parse(File.ReadAllText(path, Encoding.UTF8), Path.GetFileName(path));
+        if (parsed.Pages.Count < 3 || string.IsNullOrWhiteSpace(parsed.Annotation))
+            throw new InvalidOperationException($"Книга {Path.GetFileName(path)} не содержит страниц или аннотации.");
+        if (new FileInfo(path).Length >= 512 * 1024)
+            throw new InvalidOperationException($"Книга {Path.GetFileName(path)} превышает лимит импорта.");
+    }
+});
+
+Check("Reading preview exposes no more than the first three pages", () =>
+{
+    string[] preview = BookReadingPreview.FirstPages(["page 1", "page 2", "page 3", "page 4"]);
+    if (preview.Length != 3 || preview[0] != "page 1" || preview[2] != "page 3")
+        throw new InvalidOperationException("Превью книги вышло за пределы первых трёх страниц.");
 });
 
 Check("TXT parser rejects missing header", () =>
@@ -54,14 +90,31 @@ Check("Book can change title but keeps its content", () =>
         throw new InvalidOperationException("Изменение описания потеряло текст книги.");
 });
 
+Check("Book reservations enforce availability and fulfillment reduces stock", () =>
+{
+    var book = new Book("Stocked book", 1, 10m, "", stockQuantity: 4);
+    book.ReserveStock(3);
+    if (book.AvailableQuantity != 1 || book.ReservedQuantity != 3)
+        throw new InvalidOperationException("Резерв не уменьшил доступный остаток.");
+    MustThrow<InvalidOperationException>(() => book.SetStockQuantity(2));
+    MustThrow<InvalidOperationException>(() => book.ReserveStock(2));
+    book.CancelReservedStock(1);
+    book.FulfillReservedStock(2);
+    if (book.StockQuantity != 2 || book.ReservedQuantity != 0 || book.AvailableQuantity != 2)
+        throw new InvalidOperationException("Отмена или выполнение резерва неверно изменили остаток.");
+});
+
 Check("Order records price at purchase time", () =>
 {
-    var order = new Order(3, "Ivan", 150m);
-    if (order.UnitPrice != 150m || order.CreatedAtUtc.Kind != DateTimeKind.Utc)
-        throw new InvalidOperationException("Заказ не содержит цену или дату.");
+    var order = new Order(3, "Ivan", 150m, 2);
+    if (order.UnitPrice != 150m || order.Quantity != 2 ||
+        order.Status != OrderStatus.Reserved || order.CreatedAtUtc.Kind != DateTimeKind.Utc)
+        throw new InvalidOperationException("Заказ не содержит цену, количество, резерв или дату.");
+    order.MarkFulfilled();
+    MustThrow<InvalidOperationException>(order.MarkCancelled);
 });
 
 Check("Author validates name", () =>
     MustThrow<ArgumentException>(() => new Author(" ")));
 
-Console.WriteLine($"Passed: {passed}/7");
+Console.WriteLine($"Passed: {passed}/11");
